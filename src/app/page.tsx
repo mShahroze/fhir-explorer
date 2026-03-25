@@ -1,65 +1,103 @@
-import Image from "next/image";
+import patientData from '@/data/patient.json';
+import type { FHIRPatient } from '@/types/fhir';
 
-export default function Home() {
+const patient = patientData as FHIRPatient;
+
+// Helper: extract full name from FHIR HumanName array
+function getFullName(patient: FHIRPatient): string {
+  const official = patient.name?.find((n) => n.use === 'official') ?? patient.name?.[0];
+  if (!official) return 'Unknown';
+  const given = official.given?.join(' ') ?? '';
+  const family = official.family ?? '';
+  return `${given} ${family}`.trim();
+}
+
+// Helper: format birthdate
+function formatDate(dateStr?: string): string {
+  if (!dateStr) return 'Unknown';
+  return new Date(dateStr).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+// Helper: get NHS number
+function getNHSNumber(patient: FHIRPatient): string {
+  return patient.identifier?.find((id) => id.system?.includes('nhs-number'))?.value ?? 'N/A';
+}
+
+export default function HomePage() {
+  const fullName = getFullName(patient);
+  const email = patient.telecom?.find((t) => t.system === 'email')?.value;
+  const phone = patient.telecom?.find((t) => t.system === 'phone')?.value;
+  const address = patient.address?.[0];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <main className="min-h-screen bg-slate-50 py-12 px-4">
+      <div className="max-w-2xl mx-auto space-y-6">
+
+        {/* Header */}
+        <div>
+          <span className="text-xs font-mono bg-blue-100 text-blue-700 px-2 py-1 rounded">
+            FHIR R4 · Patient/{patient.id}
+          </span>
+          <h1 className="text-3xl font-bold text-slate-900 mt-3">
+            FHIR Explorer
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-slate-500 mt-1">
+            Rendering a sample FHIR Patient resource
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        {/* Patient Name — the one required field */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-6">
+          <p className="text-xs uppercase tracking-widest text-slate-400 font-medium mb-1">
+            Patient Name <span className="text-blue-500">· patient.name[0]</span>
+          </p>
+          <p className="text-4xl font-bold text-slate-900">{fullName}</p>
         </div>
-      </main>
-    </div>
+
+        {/* Other fields */}
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+          {[
+            { label: 'NHS Number', path: 'identifier[nhs-number].value', value: getNHSNumber(patient) },
+            { label: 'Gender', path: 'patient.gender', value: patient.gender },
+            { label: 'Date of Birth', path: 'patient.birthDate', value: formatDate(patient.birthDate) },
+            { label: 'Phone', path: 'telecom[phone].value', value: phone ?? 'N/A' },
+            { label: 'Email', path: 'telecom[email].value', value: email ?? 'N/A' },
+            { label: 'Address', path: 'address[0]', value: address ? `${address.line?.join(', ')}, ${address.city}, ${address.postalCode}` : 'N/A' },
+            { label: 'GP', path: 'generalPractitioner[0].display', value: patient.generalPractitioner?.[0]?.display ?? 'N/A' },
+            { label: 'Managing Organisation', path: 'managingOrganization.display', value: patient.managingOrganization?.display ?? 'N/A' },
+          ].map((row) => (
+            <div key={row.label} className="flex items-start justify-between px-6 py-4">
+              <div>
+                <p className="text-sm font-medium text-slate-700">{row.label}</p>
+                <p className="text-xs font-mono text-slate-400 mt-0.5">{row.path}</p>
+              </div>
+              <p className="text-sm text-slate-900 text-right max-w-xs">{row.value}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Raw JSON */}
+        <details className="bg-white rounded-2xl border border-slate-200">
+          <summary className="px-6 py-4 text-sm font-medium text-slate-600 cursor-pointer hover:text-slate-900">
+            View raw FHIR JSON
+          </summary>
+          <pre className="px-6 pb-6 text-xs text-slate-600 overflow-x-auto">
+            {JSON.stringify(patient, null, 2)}
+          </pre>
+        </details>
+
+        {/* Footer note */}
+        <p className="text-xs text-center text-slate-400">
+          Sample data only · Built by Shahroze Bilal ·{' '}
+          <a href="https://hl7.org/fhir/R4/patient.html" target="_blank" rel="noopener noreferrer" className="underline">
+            FHIR R4 Patient spec
+          </a>
+        </p>
+      </div>
+    </main>
   );
 }
